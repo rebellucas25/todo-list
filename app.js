@@ -77,6 +77,22 @@ function ruleLabel(rule) {
   return days.map((d) => DAY_INITIAL[d]).join(' ');
 }
 
+/* ================= Eau ================= */
+const WATER_LITERS = 3;
+const WATER_TEXT = "Boire de l'eau";
+const SVG_BOTTLE = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 2h4v3l1.5 2.2A3 3 0 0116 9v11a2 2 0 01-2 2h-4a2 2 0 01-2-2V9a3 3 0 01.5-1.8L10 5z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8.5 13h7v5.5a1.5 1.5 0 01-1.5 1.5h-4a1.5 1.5 0 01-1.5-1.5z" fill="currentColor" opacity=".55"/></svg>';
+const SVG_DROP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3s6 6.6 6 11a6 6 0 01-12 0c0-4.4 6-11 6-11z" fill="currentColor"/></svg>';
+
+const isWater = (t) => t && t.kind === 'water';
+const waterTemplate = () => state.templates.find((t) => t.kind === 'water');
+
+function newWaterTask(tpl, date) {
+  return {
+    id: uid(), text: tpl.text, color: tpl.color, done: false, doneAt: null,
+    createdAt: date.getTime(), templateId: tpl.id, kind: 'water', progress: 0,
+  };
+}
+
 /* Nettoyage de minuit + création des tâches récurrentes du jour */
 let lastMaintenanceDay = null;
 
@@ -91,6 +107,19 @@ function runDailyMaintenance(date = now()) {
   // 2. Les tâches récurrentes prévues aujourd'hui apparaissent (sans doublon).
   for (const tpl of state.templates) {
     if (tpl.lastGenerated === today || !ruleMatches(tpl.rule, date)) continue;
+
+    if (tpl.kind === 'water') {
+      // L'eau repart à zéro chaque jour : on retire celle d'hier, finie ou non, et on en met une neuve en haut.
+      state.tasks = state.tasks.filter((t) =>
+        !(t.templateId === tpl.id && dayKey(new Date(t.createdAt)) < today));
+      if (!state.tasks.some((t) => t.templateId === tpl.id)) {
+        state.tasks.unshift(newWaterTask(tpl, date));
+      }
+      tpl.lastGenerated = today;
+      changed = true;
+      continue;
+    }
+
     const pending = state.tasks.some((t) => t.templateId === tpl.id && !t.done);
     if (!pending) {
       state.tasks.push({
@@ -209,10 +238,13 @@ const SVG_TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M
 
 function render() {
   listEl.textContent = '';
-  state.tasks.forEach((t, i) => listEl.appendChild(renderTask(t, i)));
+  let rank = 0;   // la tâche d'eau n'a pas de numéro : on ne compte que les tâches normales
+  state.tasks.forEach((t) => listEl.appendChild(renderTask(t, isWater(t) ? -1 : rank++)));
   emptyEl.hidden = state.tasks.length > 0;
   drawAllStrikes();
   justDoneId = null;
+  popDrop = null;
+  updateWaterButton();
 
   const total = state.tasks.length;
   const done = state.tasks.filter((t) => t.done).length;
@@ -239,9 +271,16 @@ function renderTask(t, index) {
 
   const num = document.createElement('button');
   num.type = 'button';
-  num.className = 'num';
-  num.textContent = index + 1;
-  num.setAttribute('aria-label', `Priorité ${index + 1}, changer la couleur (${COLOR_NAMES[t.color]})`);
+  if (isWater(t)) {
+    li.classList.add('water');
+    num.className = 'num bottle';
+    num.innerHTML = SVG_BOTTLE;
+    num.setAttribute('aria-label', `Bouteille d'eau, changer la couleur (${COLOR_NAMES[t.color]})`);
+  } else {
+    num.className = 'num';
+    num.textContent = index + 1;
+    num.setAttribute('aria-label', `Priorité ${index + 1}, changer la couleur (${COLOR_NAMES[t.color]})`);
+  }
 
   const body = document.createElement('div');
   body.className = 'body';
@@ -250,10 +289,12 @@ function renderTask(t, index) {
   text.textContent = t.text;
   body.appendChild(text);
 
+  if (isWater(t)) body.appendChild(renderWaterRow(t));
+
   card.append(num, body);
 
   const tpl = t.templateId && findTemplate(t.templateId);
-  if (tpl) {
+  if (tpl && !isWater(t)) {
     const badge = document.createElement('button');
     badge.type = 'button';
     badge.className = 'badge';
@@ -266,7 +307,87 @@ function renderTask(t, index) {
   return li;
 }
 
+let popDrop = null;   // { id, index } : rond qu'on vient de remplir, pour une petite animation
+
+function renderWaterRow(t) {
+  const row = document.createElement('div');
+  row.className = 'water-row';
+  const progress = t.progress || 0;
+  for (let i = 0; i < WATER_LITERS; i++) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'drop' + (i < progress ? ' full' : '');
+    if (popDrop && popDrop.id === t.id && popDrop.index === i) b.classList.add('pop');
+    b.dataset.index = i;
+    b.innerHTML = i < progress ? SVG_DROP : '1 L';
+    b.setAttribute('aria-label', `Litre ${i + 1} : ${i < progress ? 'bu' : 'pas encore bu'}`);
+    b.setAttribute('aria-pressed', i < progress ? 'true' : 'false');
+    row.appendChild(b);
+  }
+  const count = document.createElement('span');
+  count.className = 'water-count';
+  count.textContent = `${progress} L sur ${WATER_LITERS}`;
+  row.appendChild(count);
+  return row;
+}
+
 /* ================= Actions ================= */
+
+/* Toucher un rond : remplit jusqu'à celui-là, ou vide le dernier rond plein. */
+function setWater(id, index) {
+  const t = findTask(id);
+  if (!isWater(t)) return;
+  const snap = remember();
+  const before = t.progress || 0;
+  t.progress = index + 1 === before ? index : index + 1;
+
+  const wasDone = t.done;
+  t.done = t.progress >= WATER_LITERS;
+  t.doneAt = t.done ? (wasDone ? t.doneAt : now().getTime()) : null;
+  if (t.done && !wasDone) justDoneId = id;
+  if (t.progress > before) popDrop = { id, index };
+
+  save();
+  render();
+  buzz(t.progress > before ? 20 : 10);
+  if (t.done && !wasDone) showToast("Objectif d'eau atteint !", snap);
+}
+
+/* Bouton bouteille : active ou arrête le rappel d'eau quotidien. */
+function toggleWater() {
+  const snap = remember();
+  const tpl = waterTemplate();
+  if (tpl) {
+    state.templates = state.templates.filter((x) => x.id !== tpl.id);
+    state.tasks = state.tasks.filter((t) => t.templateId !== tpl.id);
+    save();
+    render();
+    showToast("Rappel d'eau arrêté", snap);
+    return;
+  }
+  const date = now();
+  const newTpl = {
+    id: uid(), kind: 'water', text: WATER_TEXT, color: 0,
+    rule: { type: 'daily' }, lastGenerated: dayKey(date),
+  };
+  state.templates.push(newTpl);
+  state.tasks.unshift(newWaterTask(newTpl, date));
+  save();
+  render();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  buzz(20);
+  showToast("Rappel d'eau activé : il revient chaque jour", snap);
+}
+
+const waterBtn = document.getElementById('waterBtn');
+function updateWaterButton() {
+  const on = !!waterTemplate();
+  waterBtn.classList.toggle('on', on);
+  waterBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  waterBtn.setAttribute('aria-label', on ? "Arrêter le rappel d'eau" : "Activer le rappel d'eau");
+}
+waterBtn.addEventListener('click', toggleWater);
+
 function addTask(text, rule) {
   const snap = remember();
   const date = now();
@@ -296,6 +417,7 @@ function toggleDone(id) {
   const snap = remember();
   t.done = !t.done;
   t.doneAt = t.done ? now().getTime() : null;
+  if (isWater(t)) t.progress = t.done ? WATER_LITERS : WATER_LITERS - 1;
   save();
   justDoneId = t.done ? id : null;
   render();
@@ -365,7 +487,7 @@ listEl.addEventListener('contextmenu', (e) => e.preventDefault());
 listEl.addEventListener('pointerdown', (e) => {
   if (e.button !== 0 || gesture || drag) return;
   const li = e.target.closest('.task');
-  if (!li || e.target.closest('.text-edit')) return;
+  if (!li || e.target.closest('.text-edit') || e.target.closest('.drop')) return;
 
   gesture = {
     li, card: li.querySelector('.card'),
@@ -434,7 +556,7 @@ listEl.addEventListener('pointerup', (e) => {
 
   // Simple toucher sur le texte : modifier
   gesture = null;
-  if (!g.mode && g.target.closest('.body')) startEdit(g.li);
+  if (!g.mode && g.target.closest('.body') && !g.target.closest('.water-row')) startEdit(g.li);
 });
 
 listEl.addEventListener('pointercancel', (e) => {
@@ -503,19 +625,22 @@ function updateDrag() {
   });
   if (target !== d.target) { d.target = target; buzz(8); }
 
+  const order = [];   // ordre visuel pendant le déplacement
   d.items.forEach((el, i) => {
     if (i === d.index) return;
     let shift = 0;
     if (i > d.index && i <= target) shift = -d.height;
     else if (i < d.index && i >= target) shift = d.height;
     el.style.transform = shift ? `translateY(${shift}px)` : '';
-    const num = el.querySelector('.num');
-    let pos = i;
-    if (i > d.index && i <= target) pos = i - 1;
-    else if (i < d.index && i >= target) pos = i + 1;
-    num.textContent = pos + 1;
+    order.push(el);
   });
-  d.li.querySelector('.num').textContent = target + 1;
+  order.splice(target, 0, d.li);
+
+  // Renumérote en sautant la tâche d'eau (qui n'a pas de numéro).
+  let rank = 0;
+  order.forEach((el) => {
+    if (!el.classList.contains('water')) el.querySelector('.num').textContent = ++rank;
+  });
 }
 
 function autoScroll(time) {
@@ -573,7 +698,9 @@ listEl.addEventListener('pointerdown', () => { suppressClick = false; }, true);
 listEl.addEventListener('click', (e) => {
   const li = e.target.closest('.task');
   if (!li) return;
-  if (e.target.closest('.num')) openColorSheet(li.dataset.id);
+  const drop = e.target.closest('.drop');
+  if (drop) setWater(li.dataset.id, Number(drop.dataset.index));
+  else if (e.target.closest('.num')) openColorSheet(li.dataset.id);
   else if (e.target.closest('.badge')) {
     const t = findTask(li.dataset.id);
     if (t && t.templateId) openRepeatSheet({ templateId: t.templateId });

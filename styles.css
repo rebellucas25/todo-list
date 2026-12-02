@@ -228,10 +228,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .composer input {
   flex: 1;
   min-width: 0;
-  height: 56px;
+  height: 50px;
   border: 2px solid #D5DCCF;
-  border-radius: 28px;
-  padding: 0 20px;
+  border-radius: 25px;
+  padding: 0 16px;
   font: inherit;
   font-size: 18px;
   background: #fff;
@@ -239,9 +239,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
   outline: none;
 }
 .composer input:focus { border-color: var(--hero); }
-.add-btn, .repeat-btn {
+.add-btn, .repeat-btn, .water-btn {
   flex: none;
-  width: 56px; height: 56px;
+  width: 50px; height: 50px;
   border-radius: 50%;
   border: 0;
   display: grid; place-items: center;
@@ -250,6 +250,41 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .add-btn { background: var(--hero); color: #fff; }
 .repeat-btn { background: #fff; color: var(--hero); border: 2px solid #D5DCCF; }
 .repeat-btn.on { background: var(--hero-yellow); border-color: var(--hero-yellow); }
+.water-btn { background: #fff; color: #1F6E8C; border: 2px solid #D5DCCF; }
+.water-btn.on { background: var(--hero-yellow); border-color: var(--hero-yellow); }
+
+/* ===== Tâche spéciale : boire de l'eau ===== */
+.num.bottle svg { width: 28px; height: 28px; }
+.water-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+.drop {
+  flex: none;
+  width: 44px; height: 44px;
+  border-radius: 50%;
+  border: 3px solid var(--accent);
+  background: #fff;
+  color: var(--accent);
+  padding: 0;
+  font-size: 13px;
+  font-weight: 700;
+  display: grid; place-items: center;
+  transition: background-color .2s, transform .15s;
+}
+.drop svg { width: 22px; height: 22px; }
+.drop.full { background: var(--accent); color: #fff; }
+.drop.pop { animation: drop-pop .3s ease-out; }
+@keyframes drop-pop { 50% { transform: scale(1.18); } }
+.water-count {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--accent);
+  white-space: nowrap;
+}
+.task.done .drop, .task.done .water-count { opacity: .55; }
 .repeat-dot {
   position: absolute; top: 6px; right: 6px;
   width: 12px; height: 12px; border-radius: 50%;
