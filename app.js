@@ -151,9 +151,57 @@ const listEl = document.getElementById('list');
 const emptyEl = document.getElementById('empty');
 const counterEl = document.getElementById('counter');
 
-const STRIKE_SVG =
-  '<svg class="strike" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden="true">' +
-  '<path d="M1 6.5 C 14 3.5, 26 7.5, 40 5 S 66 3, 80 5.5 S 94 6.5, 99 4"/></svg>';
+// Quelques traits de stylo légèrement différents, pour un rendu « à la main ».
+const STRIKE_PATHS = [
+  'M1 6.5 C 14 3.5, 26 7.5, 40 5 S 66 3, 80 5.5 S 94 6.5, 99 4',
+  'M1 5 C 12 7, 28 3.5, 44 5.5 S 70 7, 84 4.5 S 95 4, 99 6',
+  'M1 4.5 C 16 6.5, 30 5, 46 4 S 68 6.5, 82 5 S 96 3.5, 99 5.5',
+];
+let justDoneId = null;   // tâche qu'on vient de rayer : son trait s'anime
+
+/* Dessine un trait par ligne de texte d'une tâche rayée. */
+function drawStrikes(li) {
+  const text = li.querySelector('.text');
+  if (!text) return;
+  text.querySelectorAll('.strike').forEach((s) => s.remove());
+  const node = text.firstChild;
+  if (!node || node.nodeType !== Node.TEXT_NODE) return;
+
+  const range = document.createRange();
+  range.selectNodeContents(node);
+  const box = text.getBoundingClientRect();
+
+  // Regroupe les rectangles par ligne (même hauteur à l'écran).
+  const lines = [];
+  for (const r of range.getClientRects()) {
+    if (r.width < 1) continue;
+    const mid = r.top + r.height / 2;
+    const line = lines.find((l) => Math.abs(l.mid - mid) < r.height / 2);
+    if (line) { line.left = Math.min(line.left, r.left); line.right = Math.max(line.right, r.right); }
+    else lines.push({ mid, left: r.left, right: r.right });
+  }
+
+  const animate = li.dataset.id === justDoneId;
+  lines.forEach((l, i) => {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'strike' + (animate ? ' draw' : ''));
+    svg.setAttribute('viewBox', '0 0 100 10');
+    svg.setAttribute('preserveAspectRatio', 'none');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.style.left = `${l.left - box.left - 6}px`;
+    svg.style.top = `${l.mid - box.top - 7}px`;
+    svg.style.width = `${l.right - l.left + 12}px`;
+    if (animate) svg.style.animationDelay = `${i * 0.22}s`;
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', STRIKE_PATHS[i % STRIKE_PATHS.length]);
+    svg.appendChild(path);
+    text.appendChild(svg);
+  });
+}
+
+function drawAllStrikes() {
+  listEl.querySelectorAll('.task.done').forEach(drawStrikes);
+}
 
 const SVG_CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const SVG_UNDO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -163,6 +211,8 @@ function render() {
   listEl.textContent = '';
   state.tasks.forEach((t, i) => listEl.appendChild(renderTask(t, i)));
   emptyEl.hidden = state.tasks.length > 0;
+  drawAllStrikes();
+  justDoneId = null;
 
   const total = state.tasks.length;
   const done = state.tasks.filter((t) => t.done).length;
@@ -198,7 +248,6 @@ function renderTask(t, index) {
   const text = document.createElement('span');
   text.className = 'text';
   text.textContent = t.text;
-  text.insertAdjacentHTML('beforeend', STRIKE_SVG);
   body.appendChild(text);
 
   card.append(num, body);
@@ -248,6 +297,7 @@ function toggleDone(id) {
   t.done = !t.done;
   t.doneAt = t.done ? now().getTime() : null;
   save();
+  justDoneId = t.done ? id : null;
   render();
   buzz(t.done ? 25 : 15);
   showToast(t.done ? 'Tâche terminée' : 'Tâche remise', snap);
@@ -682,6 +732,14 @@ document.getElementById('composer').addEventListener('submit', (e) => {
 /* ================= Démarrage ================= */
 runDailyMaintenance();
 render();
+
+// Le texte peut changer de nombre de lignes (police chargée, rotation de l'écran) : on retrace les traits.
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawAllStrikes);
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => { if (!drag) drawAllStrikes(); }, 150);
+});
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) maybeMaintain(); });
 window.addEventListener('focus', maybeMaintain);

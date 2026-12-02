@@ -167,16 +167,18 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 
 /* ===== Tâche rayée : trait de stylo ===== */
+/* Un trait par ligne, placé par app.js (drawStrikes) */
 .strike {
   position: absolute;
-  left: -6px;
-  top: 50%;
-  width: calc(100% + 12px);
   height: 14px;
-  margin-top: -6px;
   pointer-events: none;
   overflow: visible;
-  clip-path: inset(-10px 100% -10px 0);   /* caché : le trait se « dessine » de gauche à droite */
+}
+/* Tâche qu'on vient de rayer : chaque trait se « dessine » de gauche à droite, une ligne après l'autre */
+.strike.draw { animation: strike-draw .35s ease-out both; }
+@keyframes strike-draw {
+  from { clip-path: inset(-10px 100% -10px 0); }
+  to   { clip-path: inset(-10px -10px -10px -10px); }
 }
 .strike path {
   fill: none;
@@ -185,7 +187,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
   stroke-linecap: round;
   vector-effect: non-scaling-stroke;
 }
-.task.done .strike { clip-path: inset(-10px -10px -10px -10px); transition: clip-path .35s ease-out; }
 .task.done .card { background: color-mix(in srgb, var(--bg) 55%, #fff); }
 .task.done .text { color: var(--muted); }
 .task.done .num { opacity: .45; }
