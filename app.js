@@ -39,7 +39,37 @@ function load() {
   return { tasks: [], templates: [], nextColor: 0 };
 }
 function save() {
+  normalizeOrder();
   localStorage.setItem(STORE_KEY, JSON.stringify(state));
+}
+
+/* Les tâches à faire d'abord, puis les tâches rayées (chaque groupe garde son ordre). */
+function normalizeOrder() {
+  state.tasks = [...state.tasks.filter((t) => !t.done), ...state.tasks.filter((t) => t.done)];
+}
+
+/* Rayer : on retient sa place parmi les tâches à faire, puis elle va en tête des tâches rayées. */
+function markDone(t) {
+  normalizeOrder();
+  t.prevIndex = state.tasks.filter((x) => !x.done).indexOf(t);
+  state.tasks.splice(state.tasks.indexOf(t), 1);
+  t.done = true;
+  t.doneAt = now().getTime();
+  justDoneId = t.id;
+  const firstDone = state.tasks.findIndex((x) => x.done);
+  state.tasks.splice(firstDone < 0 ? state.tasks.length : firstDone, 0, t);
+}
+
+/* Dé-rayer : elle retourne à son ancienne place parmi les tâches à faire. */
+function markUndone(t) {
+  normalizeOrder();
+  state.tasks.splice(state.tasks.indexOf(t), 1);
+  t.done = false;
+  t.doneAt = null;
+  const todoCount = state.tasks.filter((x) => !x.done).length;
+  const pos = Number.isInteger(t.prevIndex) && t.prevIndex >= 0 ? Math.min(t.prevIndex, todoCount) : todoCount;
+  delete t.prevIndex;
+  state.tasks.splice(pos, 0, t);
 }
 function uid() {
   return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -237,10 +267,20 @@ const SVG_UNDO = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9
 const SVG_TRASH = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
 function render() {
+  cancelFlip();
   listEl.textContent = '';
-  let rank = 0;   // la tâche d'eau n'a pas de numéro : on ne compte que les tâches normales
-  state.tasks.forEach((t) => listEl.appendChild(renderTask(t, isWater(t) ? -1 : rank++)));
+  let rank = 0;   // numéros = seulement les tâches à faire (ni l'eau, ni les tâches rayées)
+  state.tasks.forEach((t) => listEl.appendChild(renderTask(t, isWater(t) || t.done ? -1 : rank++)));
   emptyEl.hidden = state.tasks.length > 0;
+
+  // Petit titre « Fait aujourd'hui (n) » au-dessus de la première tâche rayée.
+  const doneCount = state.tasks.filter((t) => t.done).length;
+  const firstDone = listEl.querySelector('.task.done');
+  if (firstDone) {
+    firstDone.classList.add('first-done');
+    firstDone.dataset.sep = `Fait aujourd'hui (${doneCount})`;
+  }
+
   drawAllStrikes();
   justDoneId = null;
   popDrop = null;
@@ -251,6 +291,54 @@ function render() {
   if (total === 0) counterEl.textContent = 'Aucune tâche';
   else if (done === total) counterEl.innerHTML = '<b>Tout est fait</b>, bravo !';
   else counterEl.innerHTML = `<b>${done}</b> sur ${total} ${done > 1 ? 'faites' : 'faite'}`;
+}
+
+/* ----- Animation « FLIP » : les tâches glissent de leur ancienne place vers la nouvelle ----- */
+let flipTimers = [];
+
+function cancelFlip() {
+  flipTimers.forEach(clearTimeout);
+  flipTimers = [];
+  listEl.querySelectorAll('.task.flipping, .task.holding').forEach((el) => {
+    el.classList.remove('flipping', 'holding');
+    el.style.transform = '';
+  });
+}
+
+/* doneId : tâche qu'on vient de rayer. On attend que son trait soit dessiné avant de la faire descendre. */
+function renderAnimated(doneId) {
+  const before = new Map();
+  listEl.querySelectorAll('.task').forEach((el) => before.set(el.dataset.id, el.getBoundingClientRect().top));
+  render();
+
+  let hold = 60;
+  if (doneId) {
+    const li = listEl.querySelector(`.task[data-id="${doneId}"]`);
+    const lines = li ? Math.max(1, li.querySelectorAll('.strike').length) : 1;
+    hold = 500 + 220 * (lines - 1);
+  }
+
+  const moved = [];
+  listEl.querySelectorAll('.task').forEach((el) => {
+    const old = before.get(el.dataset.id);
+    if (old === undefined) return;
+    const dy = old - el.getBoundingClientRect().top;
+    if (Math.abs(dy) > 1) {
+      el.style.transform = `translateY(${dy}px)`;
+      el.classList.add('holding');
+      moved.push(el);
+    }
+  });
+  if (!moved.length) return;
+
+  flipTimers.push(setTimeout(() => {
+    moved.forEach((el) => {
+      el.classList.remove('holding');
+      el.classList.add('flipping');
+      el.style.transform = '';
+    });
+    flipTimers.push(setTimeout(() => moved.forEach((el) => el.classList.remove('flipping')), 500));
+  }, hold));
 }
 
 function renderTask(t, index) {
@@ -276,6 +364,10 @@ function renderTask(t, index) {
     num.className = 'num bottle';
     num.innerHTML = SVG_BOTTLE;
     num.setAttribute('aria-label', `Bouteille d'eau, changer la couleur (${COLOR_NAMES[t.color]})`);
+  } else if (t.done) {
+    num.className = 'num check';
+    num.innerHTML = SVG_CHECK;
+    num.setAttribute('aria-label', `Terminée, changer la couleur (${COLOR_NAMES[t.color]})`);
   } else {
     num.className = 'num';
     num.textContent = index + 1;
@@ -342,13 +434,13 @@ function setWater(id, index) {
   t.progress = index + 1 === before ? index : index + 1;
 
   const wasDone = t.done;
-  t.done = t.progress >= WATER_LITERS;
-  t.doneAt = t.done ? (wasDone ? t.doneAt : now().getTime()) : null;
-  if (t.done && !wasDone) justDoneId = id;
+  const nowDone = t.progress >= WATER_LITERS;
+  if (nowDone && !wasDone) markDone(t);
+  else if (!nowDone && wasDone) markUndone(t);
   if (t.progress > before) popDrop = { id, index };
 
   save();
-  render();
+  renderAnimated(t.done && !wasDone ? id : null);
   buzz(t.progress > before ? 20 : 10);
   if (t.done && !wasDone) showToast("Objectif d'eau atteint !", snap);
 }
@@ -415,12 +507,11 @@ function toggleDone(id) {
   const t = findTask(id);
   if (!t) return;
   const snap = remember();
-  t.done = !t.done;
-  t.doneAt = t.done ? now().getTime() : null;
+  if (t.done) markUndone(t);
+  else markDone(t);
   if (isWater(t)) t.progress = t.done ? WATER_LITERS : WATER_LITERS - 1;
   save();
-  justDoneId = t.done ? id : null;
-  render();
+  renderAnimated(t.done ? id : null);
   buzz(t.done ? 25 : 15);
   showToast(t.done ? 'Tâche terminée' : 'Tâche remise', snap);
 }
@@ -591,6 +682,7 @@ function startDrag(clientY) {
   if (!g || g.mode) return;
   gesture = null;
   g.li.classList.remove('pressing');
+  cancelFlip();   // une animation en cours fausserait les positions mesurées
 
   const items = [...listEl.children];
   const index = items.indexOf(g.li);
@@ -636,10 +728,12 @@ function updateDrag() {
   });
   order.splice(target, 0, d.li);
 
-  // Renumérote en sautant la tâche d'eau (qui n'a pas de numéro).
+  // Renumérote en sautant la tâche d'eau et les tâches rayées (qui n'ont pas de numéro).
   let rank = 0;
   order.forEach((el) => {
-    if (!el.classList.contains('water')) el.querySelector('.num').textContent = ++rank;
+    if (!el.classList.contains('water') && !el.classList.contains('done')) {
+      el.querySelector('.num').textContent = ++rank;
+    }
   });
 }
 
@@ -857,6 +951,7 @@ document.getElementById('composer').addEventListener('submit', (e) => {
 });
 
 /* ================= Démarrage ================= */
+normalizeOrder();   // anciennes données : on remet les tâches rayées en bas
 runDailyMaintenance();
 render();
 

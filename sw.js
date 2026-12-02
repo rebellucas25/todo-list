@@ -1,6 +1,6 @@
 // Service worker : garde l'app disponible hors ligne.
 // Changer VERSION à chaque mise à jour des fichiers pour forcer le rafraîchissement.
-const VERSION = 'todo-v3';
+const VERSION = 'todo-v4';
 const APP_FILES = [
   './',
   './index.html',

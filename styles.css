@@ -191,6 +191,24 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .task.done .text { color: var(--muted); }
 .task.done .num { opacity: .45; }
 
+/* ===== Tâches rayées : ✓, titre « Fait aujourd'hui », glissement ===== */
+.num.check svg { width: 28px; height: 28px; }
+.task.first-done { margin-top: 38px; }
+.task.first-done::before {
+  content: attr(data-sep);
+  position: absolute;
+  left: 10px;
+  top: -28px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: .3px;
+  text-transform: uppercase;
+  color: var(--muted);
+  transition: opacity .3s;
+}
+.task.holding::before { opacity: 0; }   /* le titre attend que la tâche soit arrivée */
+.task.flipping { transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
+
 /* ===== Déplacement (appui long) ===== */
 .task.dragging {
   z-index: 10;
