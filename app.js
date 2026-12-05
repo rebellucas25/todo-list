@@ -635,10 +635,8 @@ listEl.addEventListener('pointerup', (e) => {
     if (g.dx > width * SWIPE_RATIO) {
       snapBack(g, () => toggleDone(id));
     } else if (g.dx < -width * SWIPE_RATIO) {
-      g.li.classList.remove('swiping');
-      g.card.style.transition = 'transform .2s ease-in';
-      g.card.style.transform = `translateX(${-width * 1.1}px)`;
-      setTimeout(() => deleteTask(id), 180);
+      // On ne l'efface pas tout de suite : la tâche revient à sa place et on demande confirmation.
+      snapBack(g, () => askDelete(id));
     } else {
       snapBack(g);
     }
@@ -806,6 +804,29 @@ function openSheet(el) { el.hidden = false; }
 function closeSheet(el) { el.hidden = true; }
 document.querySelectorAll('.sheet-backdrop').forEach((bd) => {
   bd.addEventListener('click', (e) => { if (e.target === bd) closeSheet(bd); });
+});
+
+/* ----- Confirmer l'effacement ----- */
+const deleteSheet = document.getElementById('deleteSheet');
+let deleteTaskId = null;
+
+function askDelete(id) {
+  const t = findTask(id);
+  if (!t) return;
+  deleteTaskId = id;
+  document.getElementById('deleteText').textContent = t.text;
+  buzz(10);
+  openSheet(deleteSheet);
+}
+document.getElementById('deleteKeep').addEventListener('click', () => {
+  deleteTaskId = null;
+  closeSheet(deleteSheet);
+});
+document.getElementById('deleteOk').addEventListener('click', () => {
+  const id = deleteTaskId;
+  deleteTaskId = null;
+  closeSheet(deleteSheet);
+  if (id) deleteTask(id);
 });
 
 /* ----- Couleur ----- */

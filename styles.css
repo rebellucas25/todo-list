@@ -391,6 +391,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sheet-actions button { flex: 1; padding: 14px; border-radius: 18px; font-weight: 700; font-size: 17px; }
 .sheet-actions .ghost { background: transparent; border: 2px solid #D5DCCF; }
 .sheet-actions .primary { background: var(--hero); color: #fff; border: 0; }
+.sheet-actions .danger { background: #C2412D; color: #fff; border: 0; }
+
+.delete-text {
+  margin: 0; padding: 12px 14px;
+  background: #fff; border: 2px solid #D5DCCF; border-radius: 14px;
+  font-size: 17px; overflow-wrap: anywhere;
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }

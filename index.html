@@ -99,6 +99,18 @@
     </div>
   </div>
 
+  <!-- Feuille : confirmer l'effacement -->
+  <div class="sheet-backdrop" id="deleteSheet" hidden>
+    <div class="sheet" role="alertdialog" aria-labelledby="deleteTitle" aria-describedby="deleteText">
+      <p class="sheet-title" id="deleteTitle">Effacer cette tâche ?</p>
+      <p class="delete-text" id="deleteText"></p>
+      <div class="sheet-actions">
+        <button type="button" class="ghost" id="deleteKeep">Garder</button>
+        <button type="button" class="danger" id="deleteOk">Effacer</button>
+      </div>
+    </div>
+  </div>
+
   <script src="app.js"></script>
 </body>
 </html>
