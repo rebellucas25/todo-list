@@ -151,6 +151,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
   border-radius: 12px;
   padding: 6px 10px;
   outline: none;
+  /* Boîte sur plusieurs lignes : même retour à la ligne que la tâche, grandit toute seule */
+  display: block;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  resize: none;
+  overflow: hidden;
 }
 
 .badge {

@@ -534,19 +534,44 @@ function moveTask(id, newIndex) {
 }
 
 /* ================= Modifier le texte ================= */
-function startEdit(li) {
+/* Position dans le texte de l'endroit touché (x, y), pour y mettre le curseur. */
+function caretOffsetAt(textEl, x, y) {
+  const node = textEl && textEl.firstChild;
+  if (!node || node.nodeType !== Node.TEXT_NODE || x == null) return null;
+  let container = null, offset = 0;
+  if (document.caretPositionFromPoint) {
+    const p = document.caretPositionFromPoint(x, y);
+    if (p) { container = p.offsetNode; offset = p.offset; }
+  } else if (document.caretRangeFromPoint) {
+    const r = document.caretRangeFromPoint(x, y);
+    if (r) { container = r.startContainer; offset = r.startOffset; }
+  }
+  return container === node ? offset : null;
+}
+
+function startEdit(li, x, y) {
   const t = findTask(li.dataset.id);
   if (!t || li.querySelector('.text-edit')) return;
   const body = li.querySelector('.body');
-  const input = document.createElement('input');
+  const tapped = caretOffsetAt(li.querySelector('.text'), x, y);
+  const input = document.createElement('textarea');
   input.className = 'text-edit';
   input.value = t.text;
   input.maxLength = 200;
+  input.rows = 1;
   input.enterKeyHint = 'done';
   body.textContent = '';
   body.appendChild(input);
+
+  // La boîte prend la hauteur de tout le texte (2, 3 lignes…) et grandit en écrivant.
+  const fit = () => {
+    input.style.height = 'auto';
+    input.style.height = input.scrollHeight + (input.offsetHeight - input.clientHeight) + 'px';
+  };
+  fit();
   input.focus();
-  input.setSelectionRange(input.value.length, input.value.length);
+  const pos = tapped == null ? input.value.length : tapped;
+  input.setSelectionRange(pos, pos);
 
   let finished = false;
   const finish = (keep) => {
@@ -564,6 +589,21 @@ function startEdit(li) {
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') { e.preventDefault(); finish(true); }
     if (e.key === 'Escape') finish(false);
+  });
+  // Touche « Entrée » du clavier du téléphone : termine au lieu de faire une nouvelle ligne.
+  input.addEventListener('beforeinput', (e) => {
+    if (e.inputType === 'insertLineBreak' || e.inputType === 'insertParagraph') {
+      e.preventDefault();
+      finish(true);
+    }
+  });
+  input.addEventListener('input', () => {
+    if (/[\r\n]/.test(input.value)) {
+      const hadEnter = /\n$/.test(input.value.slice(0, input.selectionStart));
+      input.value = input.value.replace(/\s*[\r\n]+\s*/g, ' ');
+      if (hadEnter) { finish(true); return; }
+    }
+    fit();
   });
   input.addEventListener('blur', () => finish(true));
 }
@@ -645,7 +685,7 @@ listEl.addEventListener('pointerup', (e) => {
 
   // Simple toucher sur le texte : modifier
   gesture = null;
-  if (!g.mode && g.target.closest('.body') && !g.target.closest('.water-row')) startEdit(g.li);
+  if (!g.mode && g.target.closest('.body') && !g.target.closest('.water-row')) startEdit(g.li, g.x0, g.y0);
 });
 
 listEl.addEventListener('pointercancel', (e) => {
