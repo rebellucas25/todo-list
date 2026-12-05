@@ -1,6 +1,6 @@
 // Service worker : garde l'app disponible hors ligne.
 // Changer VERSION à chaque mise à jour des fichiers pour forcer le rafraîchissement.
-const VERSION = 'todo-v6';
+const VERSION = 'todo-v7';
 const APP_FILES = [
   './',
   './index.html',
@@ -14,7 +14,10 @@ const APP_FILES = [
 ];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(VERSION).then((cache) => cache.addAll(APP_FILES)));
+  // cache: 'reload' : on prend les fichiers frais sur internet, pas une vieille copie du navigateur.
+  event.waitUntil(caches.open(VERSION).then((cache) =>
+    cache.addAll(APP_FILES.map((u) => new Request(u, { cache: 'reload' })))
+  ));
   self.skipWaiting();
 });
 
@@ -46,8 +49,10 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   // Fichiers de l'app : réseau d'abord (pour recevoir les mises à jour), cache si hors ligne.
+  // cache: 'no-cache' : le navigateur vérifie toujours auprès du site s'il y a du nouveau
+  // (sinon il peut garder une vieille copie jusqu'à 10 minutes).
   event.respondWith(
-    fetch(req).then((res) => {
+    fetch(req, { cache: 'no-cache' }).then((res) => {
       if (res.ok) {
         const copy = res.clone();
         caches.open(VERSION).then((c) => c.put(req, copy));
