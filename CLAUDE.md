@@ -17,13 +17,26 @@ Les données restent **sur l'appareil** (`localStorage`) : pas de serveur, pas d
 | `styles.css` | Tous les styles : palette, cartes, gestes, feuilles, animations. |
 | `sw.js` | Service worker : cache hors ligne et mises à jour. |
 | `manifest.webmanifest` | Nom, icônes, couleurs, affichage `standalone` en portrait. |
-| `icons/` | `icon.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`. |
+| `icons/` | `icon.svg`, `icon-192.png`, `icon-512.png`, `icon-maskable-512.png`. Même dessin que l'icône de l'en-tête : un bloc-notes blanc à pince rouge, deux crochets verts, sur le vert `#1F6B52`. |
 | `.nojekyll` | Demande à GitHub Pages de servir les fichiers tels quels. |
 | `.gitignore` | Ignore `.claude/`. |
 | `.claude/launch.json` | (Non versionné.) Serveur local `todo` : `python -m http.server 5173`. |
 
 Aucune dépendance, aucun outil de build : on modifie les fichiers et ils sont servis tels quels.
 Seule ressource externe : la police **Lexend** (Google Fonts).
+
+### Refaire les icônes
+
+Aucun convertisseur n'est installé sur la machine (ni ImageMagick, ni Inkscape, ni `rsvg-convert`).
+Les PNG se refont donc depuis le navigateur : on modifie `icons/icon.svg`, puis, dans la page servie
+en local, on dessine le SVG sur un `<canvas>` à la taille voulue et on récupère le PNG.
+Un petit serveur Python temporaire qui accepte le `POST` du blob évite de faire transiter les images
+en base64. Trois fichiers à regénérer : `icon-192.png` et `icon-512.png` (le dessin remplit environ
+68 % du carré) et `icon-maskable-512.png`, plus petit (environ 61 %) et **sans coins arrondis**, pour
+qu'Android puisse le découper en rond, en carré arrondi ou en squircle sans rien couper.
+
+Le dessin de l'icône et celui de l'en-tête (`.hero-icon` dans `index.html`) sont les mêmes :
+si on change l'un, changer l'autre.
 
 ## Architecture de `app.js`
 
@@ -39,8 +52,13 @@ Le fichier est découpé en sections, avec des titres `/* ===== … ===== */` :
 8. **Actions** : `addTask`, `toggleDone`, `deleteTask`, `moveTask`, `setWater`, `toggleWater`.
 9. **Modifier le texte** : `startEdit(li, x, y)` ouvre un `<textarea>` qui grandit tout seul, avec le curseur à l'endroit touché (`caretOffsetAt`).
 10. **Gestes** : Pointer Events sur `#list` (glisser, appui long, déplacement avec défilement automatique).
-11. **Feuilles** : fenêtres du bas (`openSheet` / `closeSheet`). Toucher le fond les ferme.
-12. **Ajout et démarrage** : `normalizeOrder()`, `runDailyMaintenance()`, `render()`, puis enregistrement du service worker.
+11. **Boutons des tâches** : un seul `click` sur `#list` qui répartit vers le rond d'eau, le numéro (couleur) ou l'étiquette de répétition.
+12. **Feuilles** : fenêtres du bas (`openSheet` / `closeSheet`). Toucher le fond les ferme.
+13. **Ajout** : l'envoi du formulaire `#composer` appelle `addTask` avec la répétition en attente.
+14. **Démarrage** : `normalizeOrder()`, `runDailyMaintenance()`, `render()`, puis les écouteurs d'entretien, `navigator.storage.persist()` et l'enregistrement du service worker.
+
+Les traits de rature sont retracés quand la police finit de charger et quand la fenêtre change de taille (jamais pendant un déplacement).
+`navigator.storage.persist()` demande au navigateur de ne pas effacer `localStorage` tout seul : c'est ce qui permet aux tâches de survivre à une réinstallation du raccourci.
 
 ### Modèle de données (`localStorage['todo.v1']`)
 
@@ -96,8 +114,10 @@ Il est lancé au démarrage, au retour sur l'app (`visibilitychange`, `focus`) e
 
 ## Mettre en ligne une modification
 
-1. Augmenter `VERSION` dans `sw.js` (`'todo-vN'`) **et** le texte `version N` dans `index.html` (`.app-version`). L'utilisateur lit ce numéro sur son téléphone pour vérifier qu'il a bien reçu la mise à jour.
+1. Augmenter `VERSION` dans `sw.js` (`'todo-vN'`) **et** le texte `version N` dans `index.html` (`.app-version`). Les deux doivent rester identiques ; on en est à la **version 8**. L'utilisateur lit ce numéro sur son téléphone pour vérifier qu'il a bien reçu la mise à jour.
 2. Faire un commit sur `main`, puis `git push`. GitHub Pages republie en moins d'une minute. On peut vérifier avec `curl https://rebellucas25.github.io/todo-list/sw.js`.
 3. Sur le téléphone, fermer complètement l'app puis la rouvrir. Elle se recharge toute seule quand le nouveau service worker prend la main (`controllerchange`).
 
 Le service worker récupère les fichiers avec `cache: 'no-cache'` (réseau d'abord) et installe avec `cache: 'reload'`. Sans cela, GitHub Pages (`max-age=600`) laissait le téléphone sur une vieille copie pendant 10 minutes. Si on ajoute un fichier à l'app, il faut aussi l'ajouter à `APP_FILES` dans `sw.js`.
+
+**Cas particulier de l'icône.** Une nouvelle icône arrive bien dans l'app, mais Android garde l'ancienne image sur l'écran d'accueil : le raccourci (WebAPK) est figé à l'installation. Il faut le désinstaller puis réinstaller depuis Chrome (menu ⋮ → « Ajouter à l'écran d'accueil »). Les tâches ne sont pas perdues : elles vivent dans le `localStorage` de Chrome pour ce domaine, pas dans le raccourci. Pour s'en assurer avant de désinstaller, ouvrir le site dans un onglet Chrome ordinaire : si les tâches s'y affichent, elles survivront.
